@@ -89,10 +89,16 @@ button:disabled{opacity:.45}
 .toggle{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px}
 .toggle input{width:auto;transform:scale(1.4)}
 /* lista produtos */
-.grp{font-family:"Red Hat Display",sans-serif;font-size:14px;color:var(--teal);margin:16px 0 6px;font-weight:800}
+.grp{font-family:"Red Hat Display",sans-serif;font-size:20px;color:var(--yel);margin:18px 0 4px;font-weight:800}
+.sub{font-size:13px;color:var(--teal);font-weight:700;margin:8px 0 6px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:10px 0 2px;-webkit-overflow-scrolling:touch}
+.chips button{flex:none;min-height:38px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:14px}
+.chips button.on{background:var(--yel);color:var(--bg);border-color:var(--yel)}
+.mk{display:inline-block;font-size:12px;font-weight:800;color:var(--bg);background:var(--yel);border-radius:6px;padding:1px 7px;margin-bottom:3px}
 .prod{background:var(--card);border-radius:14px;padding:12px;margin-bottom:8px;width:100%;text-align:left;font-weight:400;display:block;min-height:0}
 .prod .top{display:flex;justify-content:space-between;gap:10px}
-.prod .nm{font-weight:700}
+.prod .nm{font-weight:700;flex:1 1 auto}
+.prod .top .money{flex:none}
 .prod .pr{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin-top:4px}
 .prod .pr b{color:var(--ink)}
 .tag{display:inline-block;font-size:12px;border-radius:999px;padding:2px 8px;background:var(--card2);color:var(--mute);margin-top:6px}
@@ -165,6 +171,7 @@ nav button.on{color:var(--teal)}
 <!-- PRODUTOS -->
 <section id="s-prod">
   <input id="pq" type="search" placeholder="Buscar produto" autocomplete="off">
+  <div class="chips" id="marcas"></div>
   <div id="plist"></div>
 </section>
 
@@ -320,7 +327,7 @@ $('q').addEventListener('input',()=>{
   const q=$('q').value.trim(),r=$('res');
   if(!q){r.innerHTML='';return}
   const it=busca(q,30);
-  r.innerHTML=it.length?it.map(p=>'<button data-k="'+esc(chave(p))+'">'+esc(nome(p))+'<small>Compra '+R(compra(p))+' · Final '+R(preco(p,'fin'))+'</small></button>').join(''):'<div class="empty">Nada encontrado</div>';
+  r.innerHTML=it.length?it.map(p=>'<button data-k="'+esc(chave(p))+'"><span class="mk">'+esc(p.marca||'Sem marca')+'</span><br>'+esc(nome(p))+'<small>Compra '+R(compra(p))+' · Final '+R(preco(p,'fin'))+'</small></button>').join(''):'<div class="empty">Nada encontrado</div>';
 });
 $('res').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;sel=byK(b.dataset.k);$('res').innerHTML='';$('q').value='';desenhaSel()});
 function desenhaSel(){
@@ -333,7 +340,7 @@ function desenhaSel(){
   else if(l/compra(p)<0.03)al='<div class="alert warn">Margem apertada: lucro de '+R(l)+' por unidade.</div>';
   else al='<div class="alert ok">Lucro após imposto: <b>'+R(l)+'</b> por unidade ('+(l/compra(p)*100).toFixed(1)+'% sobre a compra)</div>';
   al='<div class="brk"><div><span>Compra</span><b class="money">'+R(compra(p))+'</b></div><div><span>Lucro</span><b class="money">'+R(l)+'</b></div><div><span>Imposto '+cfg.imp+'%</span><b class="money">'+R(imposto(pv))+'</b></div><div><span>Venda</span><b class="money">'+R(pv)+'</b></div></div>'+al;
-  el.innerHTML='<div class="sel"><b>'+esc(nome(p))+'</b><span class="mute">Compra '+R(compra(p))+(p.frete?' (custo '+R(p.custo)+' + frete '+R(p.frete)+')':'')+(d!==null&&d>cfg.dias?' · <span style="color:var(--yel)">custo de '+d+' dias atrás</span>':'')+'</span></div>'+
+  el.innerHTML='<div class="sel"><span class="mk">'+esc(p.marca||'Sem marca')+'</span><b>'+esc(nome(p))+'</b><span class="mute">Compra '+R(compra(p))+(p.frete?' (custo '+R(p.custo)+' + frete '+R(p.frete)+')':'')+(d!==null&&d>cfg.dias?' · <span style="color:var(--yel)">custo de '+d+' dias atrás</span>':'')+'</span></div>'+
     '<div class="tabs4 mt" id="tabsSel">'+tabs+'</div>'+al+
     '<div class="row mt"><div style="flex:0 0 110px"><label for="qty">Quantidade</label><input id="qty" type="number" inputmode="numeric" min="1" value="1"></div><button class="pri" id="btnAdd"'+(pv<min?' disabled':'')+'>Adicionar</button></div>';
   $('tabsSel').onclick=e=>{const b=e.target.closest('button');if(b){selT=b.dataset.t;desenhaSel()}};
@@ -372,7 +379,7 @@ function desenhaCart(){
   else el.innerHTML=cart.map((c,i)=>{const p=byK(c.k);
     if(!p)return '<div class="item"><div class="nm" style="color:var(--red)">Produto não está mais na planilha</div><button class="dan" data-a="rm" data-i="'+i+'">Remover</button></div>';
     const u=preco(p,c.t);
-    return '<div class="item"><div><div class="nm">'+esc(nome(p))+'</div><div class="mute">'+R(u)+' / un</div></div><b class="money">'+R(u*c.qty)+'</b>'+
+    return '<div class="item"><div><span class="mk">'+esc(p.marca||'Sem marca')+'</span><div class="nm">'+esc(nome(p))+'</div><div class="mute">'+R(u)+' / un</div></div><b class="money">'+R(u*c.qty)+'</b>'+
       '<div class="ctl"><button data-a="m" data-i="'+i+'" aria-label="Menos">−</button><input data-a="q" data-i="'+i+'" type="number" inputmode="numeric" min="1" value="'+c.qty+'" aria-label="Quantidade"><button data-a="p" data-i="'+i+'" aria-label="Mais">+</button>'+
       '<select data-a="t" data-i="'+i+'" aria-label="Tabela">'+TAB.map(([t,n,c2])=>'<option value="'+t+'"'+(t===c.t?' selected':'')+'>'+c2+'</option>').join('')+'</select>'+
       '<button class="dan" data-a="rm" data-i="'+i+'" aria-label="Remover">✕</button></div></div>'}).join('');
@@ -426,12 +433,19 @@ $('btnClr').addEventListener('click',()=>{
 });
 
 /* ───────── lista de produtos + margem própria ───────── */
+let fMarca='';
 function listaProd(){
-  const q=$('pq').value.trim(),it=q?busca(q):prods.slice();
-  it.sort((a,b)=>(a.cat+a.marca+nome(a)).localeCompare(b.cat+b.marca+nome(b),'pt-BR'));
-  let h=exemplo&&!meta.sync?'<p class="mute">Produtos de exemplo. Sincronize sua planilha na aba Planilha.</p>':'',g='';
+  const ms=[...new Set(prods.map(p=>p.marca||'Sem marca'))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  if(fMarca&&!ms.includes(fMarca))fMarca='';
+  $('marcas').innerHTML=['',...ms].map(m=>'<button data-m="'+esc(m)+'"'+(m===fMarca?' class="on"':'')+'>'+(m?esc(m)+' ('+prods.filter(p=>(p.marca||'Sem marca')===m).length+')':'Todas')+'</button>').join('');
+  const q=$('pq').value.trim();let it=q?busca(q):prods.slice();
+  if(fMarca)it=it.filter(p=>(p.marca||'Sem marca')===fMarca);
+  it.sort((a,b)=>((a.marca||'')+'|'+a.cat+'|'+nome(a)).localeCompare((b.marca||'')+'|'+b.cat+'|'+nome(b),'pt-BR'));
+  let h=exemplo&&!meta.sync?'<p class="mute">Produtos de exemplo. Sincronize sua planilha na aba Planilha.</p>':'',g='',gc='';
   it.forEach(p=>{
-    if(p.cat!==g){g=p.cat;h+='<div class="grp">'+esc(g||'Sem categoria')+'</div>'}
+    const m=p.marca||'Sem marca';
+    if(m!==g){g=m;gc='';h+='<div class="grp">'+esc(m)+'</div>'}
+    if(p.cat!==gc){gc=p.cat;h+='<div class="sub">'+esc(gc||'Sem categoria')+'</div>'}
     const d=diasDe(p.at),own=mgProd[chave(p)],bad=TAB.some(([t])=>preco(p,t)<minimo(p));
     h+='<button class="prod" data-k="'+esc(chave(p))+'"><div class="top"><span class="nm">'+esc(nome(p))+'</span><b class="money">'+R(preco(p,'fin'))+'</b></div>'+
       '<div class="pr"><span>Compra <b>'+R(compra(p))+'</b></span><span>Rev <b>'+R(preco(p,'rev'))+'</b></span><span>Int <b>'+R(preco(p,'int'))+'</b></span></div>'+
@@ -440,6 +454,7 @@ function listaProd(){
   $('plist').innerHTML=h||'<div class="empty">Nenhum produto.</div>';
 }
 $('pq').addEventListener('input',listaProd);
+$('marcas').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;fMarca=b.dataset.m;listaProd()});
 $('plist').addEventListener('click',e=>{const b=e.target.closest('.prod');if(b)abreProd(byK(b.dataset.k))});
 function abreProd(p){
   if(!p)return;const k=chave(p),mk=mkDe(p),c=compra(p);
