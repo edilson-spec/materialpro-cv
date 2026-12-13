@@ -170,6 +170,7 @@ nav button.on{color:var(--teal)}
 
 <!-- PRODUTOS -->
 <section id="s-prod">
+  <div class="row" style="margin-bottom:10px"><button class="pri" id="btnNovoProd">+ Novo produto</button><button class="ghost" id="btnMarcas">Marcas</button></div>
   <input id="pq" type="search" placeholder="Buscar produto" autocomplete="off">
   <div class="chips" id="marcas"></div>
   <div id="plist"></div>
@@ -235,7 +236,7 @@ nav button.on{color:var(--teal)}
   </div>
   <div class="card">
     <h3>Cópia de segurança</h3>
-    <p class="mute" style="margin-top:0">Guarda ajustes, margens próprias e histórico. Os produtos vêm da planilha.</p>
+    <p class="mute" style="margin-top:0">Guarda ajustes, margens próprias, histórico, marcas criadas e produtos cadastrados no app. Os produtos da planilha vêm dela.</p>
     <div class="row"><button class="ghost" id="btnBak">Copiar backup</button><button class="ghost" id="btnRes">Restaurar</button></div>
     <textarea id="bak" class="mt" placeholder="Cole aqui o backup para restaurar" hidden></textarea>
   </div>
@@ -275,6 +276,8 @@ cfg.mk=Object.assign({},CFG0.mk,cfg.mk);cfg.dx=Object.assign({},CFG0.dx,cfg.dx);
 let prods=get('prods',null);const exemplo=!prods;
 if(!prods)prods=EXEMPLO.map(p=>Object.assign({},p,{at:Date.now()}));
 let meta=get('meta',{url:'',sync:0,n:0});
+let marcasNovas=get('marcas',[]);   // marcas criadas no app
+let locais=get('locais',[]);        // produtos cadastrados no app (não somem ao sincronizar)
 let mgProd=get('mg',{});            // margens próprias por produto {chave:{rev,int,fin}}
 let hist=get('hist',[]);
 let cart=get('cart',[]).map(c=>c.t==='con'?Object.assign(c,{t:'fin'}):c); // [{k,qty,t}]
@@ -298,7 +301,10 @@ const preco=(p,t)=>{const fx=+p[t];if(fx>0)return fx;const o=own(p,t);if(o.rs>0)
 const minimo=p=>up(compra(p)/(1-Math.min(cfg.imp,90)/100));       // cobre compra + imposto
 const lucro=(p,pv)=>pv-compra(p)-pv*cfg.imp/100;
 const diasDe=ts=>ts?Math.floor((Date.now()-ts)/864e5):null;
-const byK=k=>prods.find(p=>chave(p)===k);
+const todos=()=>prods.concat(locais);
+const byK=k=>todos().find(p=>chave(p)===k);
+const listaMarcas=()=>[...new Set(todos().map(p=>p.marca).filter(Boolean).concat(marcasNovas))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+const qtdMarca=m=>todos().filter(p=>p.marca===m).length;
 function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),2600)}
 async function copiar(txt){try{await navigator.clipboard.writeText(txt);return true}catch(e){const a=document.createElement('textarea');a.value=txt;a.style.cssText='position:fixed;top:0;opacity:0;font-size:16px';document.body.appendChild(a);a.select();let ok=false;try{ok=document.execCommand('copy')}catch(_){}a.remove();return ok}}
 
@@ -315,13 +321,13 @@ function infoSync(){
   const el=$('syncinfo');
   if(exemplo&&!meta.sync){el.innerHTML='Dados de exemplo<br><b>Sincronize a planilha</b>';return}
   const d=diasDe(meta.sync);
-  el.innerHTML=esc(prods.length)+' produtos<br><b>'+(d===0?'Atualizado hoje':'Atualizado há '+d+' dia'+(d>1?'s':''))+'</b>';
+  el.innerHTML=esc(todos().length)+' produtos<br><b>'+(d===0?'Atualizado hoje':'Atualizado há '+d+' dia'+(d>1?'s':''))+'</b>';
 }
 
 /* ───────── busca e seleção de produto ───────── */
 function busca(q,lim){
   const ws=q.toLowerCase().split(/\s+/).filter(Boolean);
-  return prods.filter(p=>{const n=nome(p).toLowerCase();return ws.every(w=>n.includes(w))}).slice(0,lim||999);
+  return todos().filter(p=>{const n=nome(p).toLowerCase();return ws.every(w=>n.includes(w))}).slice(0,lim||999);
 }
 $('q').addEventListener('input',()=>{
   const q=$('q').value.trim(),r=$('res');
@@ -435,10 +441,10 @@ $('btnClr').addEventListener('click',()=>{
 /* ───────── lista de produtos + margem própria ───────── */
 let fMarca='';
 function listaProd(){
-  const ms=[...new Set(prods.map(p=>p.marca||'Sem marca'))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  const ms=listaMarcas();if(todos().some(p=>!p.marca))ms.push('Sem marca');
   if(fMarca&&!ms.includes(fMarca))fMarca='';
-  $('marcas').innerHTML=['',...ms].map(m=>'<button data-m="'+esc(m)+'"'+(m===fMarca?' class="on"':'')+'>'+(m?esc(m)+' ('+prods.filter(p=>(p.marca||'Sem marca')===m).length+')':'Todas')+'</button>').join('');
-  const q=$('pq').value.trim();let it=q?busca(q):prods.slice();
+  $('marcas').innerHTML=['',...ms].map(m=>'<button data-m="'+esc(m)+'"'+(m===fMarca?' class="on"':'')+'>'+(m?esc(m)+' ('+todos().filter(p=>(p.marca||'Sem marca')===m).length+')':'Todas')+'</button>').join('');
+  const q=$('pq').value.trim();let it=q?busca(q):todos();
   if(fMarca)it=it.filter(p=>(p.marca||'Sem marca')===fMarca);
   it.sort((a,b)=>((a.marca||'')+'|'+a.cat+'|'+nome(a)).localeCompare((b.marca||'')+'|'+b.cat+'|'+nome(b),'pt-BR'));
   let h=exemplo&&!meta.sync?'<p class="mute">Produtos de exemplo. Sincronize sua planilha na aba Planilha.</p>':'',g='',gc='';
@@ -449,9 +455,11 @@ function listaProd(){
     const d=diasDe(p.at),own=mgProd[chave(p)],bad=TAB.some(([t])=>preco(p,t)<minimo(p));
     h+='<button class="prod" data-k="'+esc(chave(p))+'"><div class="top"><span class="nm">'+esc(nome(p))+'</span><b class="money">'+R(preco(p,'fin'))+'</b></div>'+
       '<div class="pr"><span>Compra <b>'+R(compra(p))+'</b></span><span>Rev <b>'+R(preco(p,'rev'))+'</b></span><span>Int <b>'+R(preco(p,'int'))+'</b></span></div>'+
-      (own?'<span class="tag">margem própria</span> ':'')+(bad?'<span class="tag y">tabela abaixo do mínimo</span> ':'')+(d!==null&&d>cfg.dias?'<span class="tag y">custo de '+d+' dias</span>':'')+'</button>';
+      (p.local?'<span class="tag">cadastrado no app</span> ':'')+(own?'<span class="tag">margem própria</span> ':'')+(bad?'<span class="tag y">tabela abaixo do mínimo</span> ':'')+(d!==null&&d>cfg.dias?'<span class="tag y">custo de '+d+' dias</span>':'')+'</button>';
   });
+  if(fMarca&&!it.length)h+='<div class="grp">'+esc(fMarca)+'</div><div class="empty">Nenhum produto desta marca ainda.<br><button class="pri mt" id="btnAddNaMarca">+ Cadastrar produto '+esc(fMarca)+'</button></div>';
   $('plist').innerHTML=h||'<div class="empty">Nenhum produto.</div>';
+  const ba=$('btnAddNaMarca');if(ba)ba.onclick=()=>formProd(null,fMarca);
 }
 $('pq').addEventListener('input',listaProd);
 $('marcas').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;fMarca=b.dataset.m;listaProd()});
@@ -464,8 +472,13 @@ function abreProd(p){
       (fx?'':'<div class="pair"><div><label for="om-'+t+'">Markup %</label><input type="number" inputmode="decimal" step="0.1" id="om-'+t+'" data-t="'+t+'" value="'+(o.mk!=null?o.mk:o.rs>0?mkDaVenda(c,o.rs).toFixed(2):'')+'" placeholder="'+cfg.mk[t]+'"></div>'+
         '<div><label for="or-'+t+'">Venda R$</label><input type="number" inputmode="decimal" step="0.01" id="or-'+t+'" data-t="'+t+'" value="'+(o.rs>0?o.rs.toFixed(2):'')+'" placeholder="'+v.toFixed(2)+'"></div></div>')+
       '<div class="mute mt" id="ol-'+t+'"></div></div>'}).join('')+
-    '<p class="mute">Preencha o markup ou o valor de venda: um calcula o outro. Deixe os dois em branco para usar o markup geral dos Ajustes.</p><div class="row"><button class="pri" id="omSave">Salvar margem</button><button class="ghost" id="omClose">Fechar</button></div>';
+    '<p class="mute">Preencha o markup ou o valor de venda: um calcula o outro. Deixe os dois em branco para usar o markup geral dos Ajustes.</p><div class="row"><button class="pri" id="omSave">Salvar margem</button><button class="ghost" id="omClose">Fechar</button></div>'+
+    (p.local?'<div class="row mt"><button class="ghost" id="lpEdit">Editar produto</button><button class="dan" id="lpDel">Excluir produto</button></div>':'');
   $('ov').classList.add('on');
+  if(p.local){$('lpEdit').onclick=()=>formProd(p);
+    let dc=0;$('lpDel').onclick=()=>{if(!dc){dc=1;$('lpDel').textContent='Toque de novo para excluir';return}
+      locais=locais.filter(x=>x!==p);put('locais',locais);delete mgProd[k];put('mg',mgProd);
+      cart=cart.filter(x=>x.k!==k);salvaCart();desenhaCart();fecha();listaProd();infoSync();toast('Produto excluído')}}
   const last={};
   const linha=t=>{const fx=+p[t]>0,mi=$('om-'+t),ri=$('or-'+t);let v;
     if(fx)v=+p[t];else if(last[t]==='rs'&&num(ri.value)>0)v=num(ri.value);else v=vendaDe(c,mi.value!==''?num(mi.value):cfg.mk[t]);
@@ -479,6 +492,63 @@ function abreProd(p){
       if(last[t]==='rs'&&num(ri.value)>0)o[t]={rs:Math.round(num(ri.value)*100)/100};else if(mi.value!=='')o[t]={mk:num(mi.value)}});
     if(Object.keys(o).length)mgProd[k]=o;else delete mgProd[k];put('mg',mgProd);fecha();listaProd();toast('Margem salva')};
 }
+function abreMarcas(){
+  const ms=listaMarcas();
+  $('sheet').innerHTML='<h2>Marcas</h2><p class="mute" style="margin-top:0">Marcas da planilha e as criadas aqui.</p>'+
+    '<div class="row"><input id="nmMarca" placeholder="Nome da nova marca" autocomplete="off"><button class="pri" id="addMarca" style="flex:0 0 auto">Criar marca</button></div>'+
+    '<div class="mt">'+(ms.length?ms.map(m=>{const n=qtdMarca(m),nova=marcasNovas.includes(m);
+      return '<div class="hist"><div><b>'+esc(m)+'</b><div class="mute">'+n+' produto'+(n===1?'':'s')+(nova?' · criada no app':'')+'</div></div>'+
+        '<div style="display:flex;gap:6px;flex:none"><button class="ghost" data-a="add" data-m="'+esc(m)+'" style="min-height:38px">+ Produto</button>'+
+        (nova&&!n?'<button class="dan" data-a="del" data-m="'+esc(m)+'" style="min-height:38px">Excluir</button>':'')+'</div></div>'}).join(''):'<div class="empty">Nenhuma marca.</div>')+'</div>'+
+    '<button class="ghost big mt" id="mClose">Fechar</button>';
+  $('ov').classList.add('on');
+  const criar=()=>{const n=$('nmMarca').value.trim().replace(/\s+/g,' ');if(!n){toast('Digite o nome da marca');return}
+    if(listaMarcas().some(m=>m.toLowerCase()===n.toLowerCase())){toast('Essa marca já existe');return}
+    marcasNovas.push(n);put('marcas',marcasNovas);listaProd();abreMarcas();toast('Marca '+n+' criada')};
+  $('addMarca').onclick=criar;$('nmMarca').onkeydown=e=>{if(e.key==='Enter')criar()};
+  $('mClose').onclick=fecha;
+  $('sheet').querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{const m=b.dataset.m;
+    if(b.dataset.a==='add'){formProd(null,m);return}
+    marcasNovas=marcasNovas.filter(x=>x!==m);put('marcas',marcasNovas);if(fMarca===m)fMarca='';listaProd();abreMarcas();toast('Marca excluída')});
+}
+function formProd(p,marca){
+  const ed=!!p;p=p||{marca:marca||'',cat:'',modelo:'',desc:'',emb:'',custo:'',frete:''};
+  const ms=listaMarcas(),cats=[...new Set(todos().map(x=>x.cat).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  const campo=(id,lb,v,extra)=>'<div><label for="'+id+'">'+lb+'</label><input id="'+id+'" value="'+esc(v)+'" '+(extra||'')+'></div>';
+  $('sheet').innerHTML='<h2>'+(ed?'Editar produto':'Novo produto')+'</h2>'+
+    '<label for="fpMarca" class="mt">Marca</label><select id="fpMarca">'+ms.map(m=>'<option'+(m===p.marca?' selected':'')+'>'+esc(m)+'</option>').join('')+'<option value="__nova">+ Criar nova marca…</option></select>'+
+    '<input id="fpMarcaNova" class="mt" placeholder="Nome da nova marca" hidden>'+
+    '<div class="grid2 mt">'+campo('fpCat','Categoria',p.cat,'list="dlCats" autocomplete="off"')+campo('fpModelo','Modelo',p.modelo==='Padrão'?'':p.modelo,'placeholder="Padrão"')+'</div>'+
+    '<datalist id="dlCats">'+cats.map(c=>'<option value="'+esc(c)+'">').join('')+'</datalist>'+
+    '<div class="grid2 mt">'+campo('fpDesc','Descrição',p.desc)+campo('fpEmb','Embalagem',p.emb,'placeholder="20 kg"')+'</div>'+
+    '<div class="grid2 mt">'+campo('fpCusto','Custo de compra R$',p.custo,'type="number" inputmode="decimal" step="0.01"')+campo('fpFrete','Frete R$',p.frete||'','type="number" inputmode="decimal" step="0.01"')+'</div>'+
+    '<div class="mute mt" id="fpPrev"></div>'+
+    '<div class="row mt"><button class="pri" id="fpSave">'+(ed?'Salvar alterações':'Cadastrar produto')+'</button><button class="ghost" id="fpClose">Cancelar</button></div>';
+  $('ov').classList.add('on');
+  if(!ms.length){$('fpMarca').value='__nova';$('fpMarcaNova').hidden=false}
+  $('fpMarca').onchange=()=>{const n=$('fpMarca').value==='__nova';$('fpMarcaNova').hidden=!n;if(n)$('fpMarcaNova').focus()};
+  const prev=()=>{const c=num($('fpCusto').value)+num($('fpFrete').value);
+    $('fpPrev').textContent=c>0?'Venda: '+TAB.map(([t,n])=>n+' '+R(vendaDe(c,cfg.mk[t]))).join(' · '):''};
+  $('fpCusto').oninput=prev;$('fpFrete').oninput=prev;prev();
+  $('fpClose').onclick=fecha;
+  $('fpSave').onclick=()=>{
+    let m=$('fpMarca').value;
+    if(m==='__nova'){m=$('fpMarcaNova').value.trim().replace(/\s+/g,' ');if(!m){toast('Digite o nome da nova marca');return}
+      const ja=listaMarcas().find(x=>x.toLowerCase()===m.toLowerCase());if(ja)m=ja;else{marcasNovas.push(m);put('marcas',marcasNovas)}}
+    const n={marca:m,cat:$('fpCat').value.trim(),modelo:$('fpModelo').value.trim()||'Padrão',desc:$('fpDesc').value.trim(),emb:$('fpEmb').value.trim(),
+      custo:Math.round(num($('fpCusto').value)*100)/100,frete:Math.round(num($('fpFrete').value)*100)/100,local:true};
+    if(!n.cat){toast('Informe a categoria');return}
+    if(!(n.custo>0)){toast('Informe o custo de compra');return}
+    const kOld=ed?chave(p):null,kNew=chave(n);
+    if(todos().some(x=>chave(x)===kNew&&x!==p)){toast('Já existe um produto igual');return}
+    n.at=ed&&p.custo===n.custo&&(p.frete||0)===n.frete?p.at:Date.now();
+    if(ed){locais[locais.indexOf(p)]=n;if(kOld!==kNew){if(mgProd[kOld]){mgProd[kNew]=mgProd[kOld];delete mgProd[kOld];put('mg',mgProd)}cart.forEach(c=>{if(c.k===kOld)c.k=kNew});salvaCart()}}
+    else locais.push(n);
+    put('locais',locais);fMarca=m;fecha();listaProd();desenhaCart();infoSync();toast(ed?'Produto atualizado':'Produto cadastrado');
+  };
+}
+$('btnMarcas').addEventListener('click',abreMarcas);
+$('btnNovoProd').addEventListener('click',()=>formProd(null,fMarca&&fMarca!=='Sem marca'?fMarca:''));
 function fecha(){$('ov').classList.remove('on')}
 $('ov').addEventListener('click',e=>{if(e.target.id==='ov')fecha()});
 
@@ -570,11 +640,11 @@ $('hist').addEventListener('click',async e=>{const b=e.target.closest('button');
 let hc=0;
 $('btnHist').addEventListener('click',()=>{if(!hc){hc=1;$('btnHist').textContent='Toque de novo para apagar';setTimeout(()=>{hc=0;$('btnHist').textContent='Limpar histórico'},3000);return}
   hc=0;hist=[];put('hist',hist);listaHist();$('btnHist').textContent='Limpar histórico'});
-$('btnBak').addEventListener('click',async()=>toast(await copiar(JSON.stringify({app:'mpcv',v:1,cfg,mg:mgProd,hist,url:meta.url}))?'Backup copiado':'Não foi possível copiar'));
+$('btnBak').addEventListener('click',async()=>toast(await copiar(JSON.stringify({app:'mpcv',v:2,cfg,mg:mgProd,hist,url:meta.url,marcas:marcasNovas,locais}))?'Backup copiado':'Não foi possível copiar'));
 $('btnRes').addEventListener('click',()=>{const t=$('bak');
   if(t.hidden){t.hidden=false;t.focus();$('btnRes').textContent='Confirmar restauração';return}
   try{const d=JSON.parse(t.value);if(d.app!=='mpcv')throw 0;
-    Object.assign(cfg,d.cfg||{});mgProd=d.mg||{};hist=d.hist||[];if(d.url)meta.url=d.url;
+    Object.assign(cfg,d.cfg||{});mgProd=d.mg||{};hist=d.hist||[];if(d.url)meta.url=d.url;if(d.marcas){marcasNovas=d.marcas;put('marcas',marcasNovas)}if(d.locais){locais=d.locais;put('locais',locais)}
     put('cfg',cfg);put('mg',mgProd);put('hist',hist);put('meta',meta);formCfg();listaHist();desenhaCart();
     t.value='';t.hidden=true;$('btnRes').textContent='Restaurar';toast('Backup restaurado')}catch(e){toast('Backup inválido')}});
 
