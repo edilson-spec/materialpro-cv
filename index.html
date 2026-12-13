@@ -131,8 +131,10 @@ nav button.on{color:var(--teal)}
 <!-- ORÇAMENTO -->
 <section id="s-orc" class="on">
   <div class="card">
-    <label for="q">Produto</label>
-    <input id="q" type="search" placeholder="Buscar: marca, categoria, modelo…" autocomplete="off">
+    <label>Marca</label>
+    <div class="chips" id="orcMarcas" style="padding-top:4px"></div>
+    <label for="q" class="mt">Produto</label>
+    <input id="q" type="search" placeholder="Escolha a marca ou busque pelo nome…" autocomplete="off">
     <div class="res" id="res"></div>
     <div id="pick"></div>
   </div>
@@ -315,10 +317,10 @@ function ir(s){
   document.querySelectorAll('section').forEach(x=>x.classList.toggle('on',x.id==='s-'+s));
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.s===s));
   $('ttl').textContent=TIT[s];window.scrollTo(0,0);
-  if(s==='prod')listaProd();if(s==='cfg'){formCfg();listaHist()}if(s==='plan')$('url').value=meta.url||'';
+  if(s==='orc')chipsOrc();if(s==='prod')listaProd();if(s==='cfg'){formCfg();listaHist()}if(s==='plan')$('url').value=meta.url||'';
 }
 document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>ir(b.dataset.s)));
-function infoSync(){
+function infoSync(){chipsOrc();
   const el=$('syncinfo');
   if(exemplo&&!meta.sync){el.innerHTML='Dados de exemplo<br><b>Sincronize a planilha</b>';return}
   const d=diasDe(meta.sync);
@@ -330,13 +332,26 @@ function busca(q,lim){
   const ws=q.toLowerCase().split(/\s+/).filter(Boolean);
   return todos().filter(p=>{const n=nome(p).toLowerCase();return ws.every(w=>n.includes(w))}).slice(0,lim||999);
 }
-$('q').addEventListener('input',()=>{
+let orcM='',listaAberta=false;
+const semMarca=p=>nome(p).replace(new RegExp('^'+(p.marca||'').replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\s*'),'');
+function chipsOrc(){
+  const ms=listaMarcas().filter(m=>todos().some(p=>p.marca===m));
+  $('orcMarcas').innerHTML='<button data-m=""'+(orcM?'':' class="on"')+'>Todas</button>'+ms.map(m=>'<button data-m="'+esc(m)+'"'+(m===orcM?' class="on"':'')+'>'+esc(m)+' ('+todos().filter(p=>p.marca===m).length+')</button>').join('');
+}
+$('orcMarcas').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  const m=b.dataset.m;listaAberta=m?(m!==orcM||!listaAberta):false;orcM=m;chipsOrc();listaRes()});
+function listaRes(){
   const q=$('q').value.trim(),r=$('res');
-  if(!q){r.innerHTML='';return}
-  const it=busca(q,30);
-  r.innerHTML=it.length?it.map(p=>'<button data-k="'+esc(chave(p))+'"><span class="mk">'+esc(p.marca||'Sem marca')+'</span><br>'+esc(nome(p))+'<small>Compra '+R(compra(p))+' · Final '+R(preco(p,'fin'))+'</small></button>').join(''):'<div class="empty">Nada encontrado</div>';
-});
-$('res').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;sel=byK(b.dataset.k);$('res').innerHTML='';$('q').value='';desenhaSel()});
+  if(!q&&!(orcM&&listaAberta)){r.innerHTML='';return}
+  let it=q?busca(q):todos();
+  if(orcM)it=it.filter(p=>p.marca===orcM);
+  if(orcM)it.sort((a,b)=>semMarca(a).localeCompare(semMarca(b),'pt-BR',{numeric:true}));
+  else it=it.slice(0,30);
+  r.innerHTML=(orcM?'<div class="mute" style="padding:6px 12px;font-size:13px">'+it.length+' produto(s) '+esc(orcM)+' · ordem alfabética</div>':'')+(it.length?it.map(p=>'<button data-k="'+esc(chave(p))+'">'+(orcM?esc(semMarca(p)):'<span class="mk">'+esc(p.marca||'Sem marca')+'</span><br>'+esc(nome(p)))+'<small>Compra '+R(compra(p))+' · Final '+R(preco(p,'fin'))+(temEst(p)?' · estoque '+p.est:'')+'</small></button>').join(''):'<div class="empty">Nada encontrado</div>');
+}
+$('q').addEventListener('input',listaRes);
+$('res').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;sel=byK(b.dataset.k);listaAberta=false;$('res').innerHTML='';$('q').value='';desenhaSel()});
+chipsOrc();
 function desenhaSel(){
   const el=$('pick');if(!sel){el.innerHTML='';return}
   const p=sel,d=diasDe(p.at);
@@ -444,7 +459,7 @@ $('btnClr').addEventListener('click',()=>{
 
 /* ───────── lista de produtos + margem própria ───────── */
 let fMarca='';
-function listaProd(){
+function listaProd(){chipsOrc();
   const ms=listaMarcas();if(todos().some(p=>!p.marca))ms.push('Sem marca');
   if(fMarca&&!ms.includes(fMarca))fMarca='';
   $('marcas').innerHTML=['',...ms].map(m=>'<button data-m="'+esc(m)+'"'+(m===fMarca?' class="on"':'')+'>'+(m?esc(m)+' ('+todos().filter(p=>(p.marca||'Sem marca')===m).length+')':'Todas')+'</button>').join('');
