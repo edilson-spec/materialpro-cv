@@ -130,6 +130,7 @@ nav button.on{color:var(--teal)}
 <main>
 <!-- ORÇAMENTO -->
 <section id="s-orc" class="on">
+  <div class="alert warn" id="avisoEx" hidden style="margin:0 0 12px">Estes são <b>8 produtos de exemplo</b>. Sua planilha ainda não foi ligada neste aparelho.<button class="big pri mt" id="btnLigar">Ligar minha planilha</button></div>
   <div class="card">
     <label>Marca</label>
     <div class="chips" id="orcMarcas" style="padding-top:4px"></div>
@@ -321,7 +322,7 @@ function ir(s){
 }
 document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>ir(b.dataset.s)));
 function infoSync(){chipsOrc();
-  const el=$('syncinfo');
+  const el=$('syncinfo');$('avisoEx').hidden=!(exemplo&&!meta.sync);
   if(exemplo&&!meta.sync){el.innerHTML='Dados de exemplo<br><b>Sincronize a planilha</b>';return}
   const d=diasDe(meta.sync);
   el.innerHTML=esc(todos().length)+' produtos<br><b>'+(d===0?'Atualizado hoje':'Atualizado há '+d+' dia'+(d>1?'s':''))+'</b>';
@@ -670,6 +671,7 @@ $('btnRes').addEventListener('click',()=>{const t=$('bak');
     t.value='';t.hidden=true;$('btnRes').textContent='Restaurar';toast('Backup restaurado')}catch(e){toast('Backup inválido')}});
 
 /* ───────── início ───────── */
+$('btnLigar').onclick=()=>{ir('plan');setTimeout(()=>$('url').focus(),100)};
 $('cli').value=get('cli','');
 infoSync();desenhaCart();
 if(meta.url&&diasDe(meta.sync)!==0)sync(false); // atualiza sozinho uma vez por dia ao abrir
