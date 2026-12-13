@@ -187,9 +187,9 @@ nav button.on{color:var(--teal)}
   </div>
   <div class="card">
     <h3>Como montar a planilha</h3>
-    <p class="mute" style="margin-top:0">Primeira linha com estes títulos (a ordem não importa). Compartilhe como "Qualquer pessoa com o link: leitor".</p>
-    <div class="mute"><b style="color:var(--ink)">Obrigatórias:</b> Marca · Categoria · Custo<br>
-    <b style="color:var(--ink)">Opcionais:</b> Modelo · Descrição · Embalagem · Frete · Revenda · Intermediário · Final</div>
+    <p class="mute" style="margin-top:0">Primeira linha com estes títulos (a ordem não importa). Com a coluna ID, cada produto mantém a margem própria mesmo se o nome mudar. Compartilhe como "Qualquer pessoa com o link: leitor".</p>
+    <div class="mute"><b style="color:var(--ink)">Obrigatórias:</b> Marca (ou Marcas) · Custo<br>
+    <b style="color:var(--ink)">Opcionais:</b> ID · Categoria · Cor · Modelo · Embalagem · Obs · Frete · Estoque · Revenda · Intermediário · Final</div>
     <p class="mute">Custo e Frete formam o preço de compra. Se preencher Revenda, Intermediário ou Final, esse valor de venda vale no lugar do cálculo pelo markup.</p>
     <button class="ghost" id="btnModelo">Copiar modelo da planilha</button>
   </div>
@@ -289,8 +289,9 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const R=v=>(+v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const num=v=>{let t=String(v??'').replace(/[^\d.,-]/g,'');if(t.includes(','))t=t.replace(/\./g,'').replace(',','.');const n=parseFloat(t);return isFinite(n)?n:0};
 const up=v=>Math.ceil(Math.round(v*10000)/100)/100; // arredonda para cima no centavo
-const chave=p=>[p.marca,p.cat,p.modelo,p.desc,p.emb].join('|').toLowerCase();
-const nome=p=>[p.marca,p.cat,p.modelo&&p.modelo!=='Padrão'?p.modelo:'',p.desc,p.emb].filter(Boolean).join(' ');
+const chave=p=>p.id?'id:'+String(p.id).trim().toLowerCase():[p.marca,p.cat,p.modelo,p.cor,p.desc,p.emb].join('|').toLowerCase();
+const temEst=p=>p.est!=null&&p.est!=='';
+const nome=p=>[p.marca,p.cat,p.modelo&&p.modelo!=='Padrão'?p.modelo:'',p.cor&&!/^n\/?a$/i.test(p.cor)?p.cor:'',p.desc,p.emb].filter(Boolean).join(' ');
 const compra=p=>(+p.custo||0)+(+p.frete||0);
 const own=(p,t)=>{const o=(mgProd[chave(p)]||{})[t];return typeof o==='number'?{mk:o}:(o||{})};
 const mkDe=(p)=>{const m=Object.assign({},cfg.mk);TAB.forEach(([t])=>{const o=own(p,t);if(o.mk!=null)m[t]=o.mk});return m};
@@ -346,10 +347,13 @@ function desenhaSel(){
   else if(l/compra(p)<0.03)al='<div class="alert warn">Margem apertada: lucro de '+R(l)+' por unidade.</div>';
   else al='<div class="alert ok">Lucro após imposto: <b>'+R(l)+'</b> por unidade ('+(l/compra(p)*100).toFixed(1)+'% sobre a compra)</div>';
   al='<div class="brk"><div><span>Compra</span><b class="money">'+R(compra(p))+'</b></div><div><span>Lucro</span><b class="money">'+R(l)+'</b></div><div><span>Imposto '+cfg.imp+'%</span><b class="money">'+R(imposto(pv))+'</b></div><div><span>Venda</span><b class="money">'+R(pv)+'</b></div></div>'+al;
-  el.innerHTML='<div class="sel"><span class="mk">'+esc(p.marca||'Sem marca')+'</span><b>'+esc(nome(p))+'</b><span class="mute">Compra '+R(compra(p))+(p.frete?' (custo '+R(p.custo)+' + frete '+R(p.frete)+')':'')+(d!==null&&d>cfg.dias?' · <span style="color:var(--yel)">custo de '+d+' dias atrás</span>':'')+'</span></div>'+
+  el.innerHTML='<div class="sel"><span class="mk">'+esc(p.marca||'Sem marca')+'</span><b>'+esc(nome(p))+'</b><span class="mute">Compra '+R(compra(p))+(p.frete?' (custo '+R(p.custo)+' + frete '+R(p.frete)+')':'')+(d!==null&&d>cfg.dias?' · <span style="color:var(--yel)">custo de '+d+' dias atrás</span>':'')+(temEst(p)?' · <b style="color:'+(p.est>0?'var(--teal)':'var(--red)')+'">estoque '+p.est+'</b>':'')+'</span></div>'+
     '<div class="tabs4 mt" id="tabsSel">'+tabs+'</div>'+al+
-    '<div class="row mt"><div style="flex:0 0 110px"><label for="qty">Quantidade</label><input id="qty" type="number" inputmode="numeric" min="1" value="1"></div><button class="pri" id="btnAdd"'+(pv<min?' disabled':'')+'>Adicionar</button></div>';
+    '<div class="row mt"><div style="flex:0 0 110px"><label for="qty">Quantidade</label><input id="qty" type="number" inputmode="numeric" min="1" value="1"></div><button class="pri" id="btnAdd"'+(pv<min?' disabled':'')+'>Adicionar</button></div><div id="estMsg"></div>';
   $('tabsSel').onclick=e=>{const b=e.target.closest('button');if(b){selT=b.dataset.t;desenhaSel()}};
+  const avisoEst=()=>{if(!temEst(p))return;const noCart=cart.filter(c=>c.k===chave(p)).reduce((a,c)=>a+c.qty,0),q=Math.max(1,parseInt($('qty').value)||1);
+    $('estMsg').innerHTML=q+noCart>p.est?'<div class="alert warn">Estoque: '+p.est+' · pedido: '+(q+noCart)+'. Falta '+(q+noCart-p.est)+'.</div>':''};
+  $('qty').oninput=avisoEst;avisoEst();
   $('btnAdd').onclick=()=>{
     const q=Math.max(1,parseInt($('qty').value)||1);
     if(preco(p,selT)<minimo(p))return;
@@ -450,12 +454,12 @@ function listaProd(){
   let h=exemplo&&!meta.sync?'<p class="mute">Produtos de exemplo. Sincronize sua planilha na aba Planilha.</p>':'',g='',gc='';
   it.forEach(p=>{
     const m=p.marca||'Sem marca';
-    if(m!==g){g=m;gc='';h+='<div class="grp">'+esc(m)+'</div>'}
+    if(m!==g){g=m;gc=null;h+='<div class="grp">'+esc(m)+'</div>'}
     if(p.cat!==gc){gc=p.cat;h+='<div class="sub">'+esc(gc||'Sem categoria')+'</div>'}
     const d=diasDe(p.at),own=mgProd[chave(p)],bad=TAB.some(([t])=>preco(p,t)<minimo(p));
     h+='<button class="prod" data-k="'+esc(chave(p))+'"><div class="top"><span class="nm">'+esc(nome(p))+'</span><b class="money">'+R(preco(p,'fin'))+'</b></div>'+
       '<div class="pr"><span>Compra <b>'+R(compra(p))+'</b></span><span>Rev <b>'+R(preco(p,'rev'))+'</b></span><span>Int <b>'+R(preco(p,'int'))+'</b></span></div>'+
-      (p.local?'<span class="tag">cadastrado no app</span> ':'')+(own?'<span class="tag">margem própria</span> ':'')+(bad?'<span class="tag y">tabela abaixo do mínimo</span> ':'')+(d!==null&&d>cfg.dias?'<span class="tag y">custo de '+d+' dias</span>':'')+'</button>';
+      (temEst(p)?'<span class="tag'+(p.est>0?'':' y')+'">estoque '+p.est+'</span> ':'')+(p.local?'<span class="tag">cadastrado no app</span> ':'')+(own?'<span class="tag">margem própria</span> ':'')+(bad?'<span class="tag y">tabela abaixo do mínimo</span> ':'')+(d!==null&&d>cfg.dias?'<span class="tag y">custo de '+d+' dias</span>':'')+'</button>';
   });
   if(fMarca&&!it.length)h+='<div class="grp">'+esc(fMarca)+'</div><div class="empty">Nenhum produto desta marca ainda.<br><button class="pri mt" id="btnAddNaMarca">+ Cadastrar produto '+esc(fMarca)+'</button></div>';
   $('plist').innerHTML=h||'<div class="empty">Nenhum produto.</div>';
@@ -520,7 +524,8 @@ function formProd(p,marca){
     '<input id="fpMarcaNova" class="mt" placeholder="Nome da nova marca" hidden>'+
     '<div class="grid2 mt">'+campo('fpCat','Categoria',p.cat,'list="dlCats" autocomplete="off"')+campo('fpModelo','Modelo',p.modelo==='Padrão'?'':p.modelo,'placeholder="Padrão"')+'</div>'+
     '<datalist id="dlCats">'+cats.map(c=>'<option value="'+esc(c)+'">').join('')+'</datalist>'+
-    '<div class="grid2 mt">'+campo('fpDesc','Descrição',p.desc)+campo('fpEmb','Embalagem',p.emb,'placeholder="20 kg"')+'</div>'+
+    '<div class="grid2 mt">'+campo('fpCor','Cor',p.cor||'')+campo('fpEmb','Embalagem',p.emb,'placeholder="20 kg"')+'</div>'+
+    '<div class="grid2 mt">'+campo('fpDesc','Obs',p.desc)+campo('fpEst','Estoque',temEst(p)?p.est:'','type="number" inputmode="numeric"')+'</div>'+
     '<div class="grid2 mt">'+campo('fpCusto','Custo de compra R$',p.custo,'type="number" inputmode="decimal" step="0.01"')+campo('fpFrete','Frete R$',p.frete||'','type="number" inputmode="decimal" step="0.01"')+'</div>'+
     '<div class="mute mt" id="fpPrev"></div>'+
     '<div class="row mt"><button class="pri" id="fpSave">'+(ed?'Salvar alterações':'Cadastrar produto')+'</button><button class="ghost" id="fpClose">Cancelar</button></div>';
@@ -535,9 +540,8 @@ function formProd(p,marca){
     let m=$('fpMarca').value;
     if(m==='__nova'){m=$('fpMarcaNova').value.trim().replace(/\s+/g,' ');if(!m){toast('Digite o nome da nova marca');return}
       const ja=listaMarcas().find(x=>x.toLowerCase()===m.toLowerCase());if(ja)m=ja;else{marcasNovas.push(m);put('marcas',marcasNovas)}}
-    const n={marca:m,cat:$('fpCat').value.trim(),modelo:$('fpModelo').value.trim()||'Padrão',desc:$('fpDesc').value.trim(),emb:$('fpEmb').value.trim(),
+    const n={marca:m,cat:$('fpCat').value.trim(),modelo:$('fpModelo').value.trim()||'Padrão',cor:$('fpCor').value.trim(),desc:$('fpDesc').value.trim(),est:$('fpEst').value===''?null:num($('fpEst').value),emb:$('fpEmb').value.trim(),
       custo:Math.round(num($('fpCusto').value)*100)/100,frete:Math.round(num($('fpFrete').value)*100)/100,local:true};
-    if(!n.cat){toast('Informe a categoria');return}
     if(!(n.custo>0)){toast('Informe o custo de compra');return}
     const kOld=ed?chave(p):null,kNew=chave(n);
     if(todos().some(x=>chave(x)===kNew&&x!==p)){toast('Já existe um produto igual');return}
@@ -567,7 +571,9 @@ function paraProd(rows){
   const antigos={};prods.forEach(p=>antigos[chave(p)]=p);
   const out=[];
   rows.forEach(o=>{
-    const p={marca:g(o,'marca','fabricante'),cat:g(o,'categoria','cat'),modelo:g(o,'modelo')||'Padrão',desc:g(o,'descricao','obs'),emb:g(o,'embalagem','emb','peso'),
+    const eRaw=g(o,'estoque','qtd','quantidade','saldo');
+    const p={id:g(o,'id','codigo','cod'),marca:g(o,'marca','marcas','fabricante'),cat:g(o,'categoria','cat'),modelo:g(o,'modelo')||'Padrão',cor:g(o,'cor'),desc:g(o,'descricao','obs','observacao'),emb:g(o,'embalagem','emb','peso'),
+      est:eRaw===''?null:num(eRaw),
       custo:num(g(o,'custo','compra','precodecompra','custocompra')),frete:num(g(o,'frete')),
       rev:num(g(o,'revenda')),int:num(g(o,'intermediario')),fin:num(g(o,'final','venda','precodevenda'))};
     if(!p.marca&&!p.cat)return;if(!(p.custo>0))return;
@@ -579,7 +585,7 @@ function paraProd(rows){
   return out;
 }
 function aplica(novos,origem){
-  if(!novos.length){$('syncMsg').textContent='Nenhum produto válido. Confira os títulos (Marca, Categoria, Custo).';toast('Nenhum produto encontrado');return false}
+  if(!novos.length){$('syncMsg').textContent='Nenhum produto válido. Confira os títulos (Marca ou Marcas, Custo).';toast('Nenhum produto encontrado');return false}
   prods=novos;meta.sync=Date.now();meta.n=novos.length;put('prods',prods);put('meta',meta);
   $('syncMsg').textContent=novos.length+' produtos carregados '+origem+' às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+'.';
   infoSync();desenhaCart();toast(novos.length+' produtos atualizados');return true;
@@ -613,7 +619,7 @@ async function sync(manual){
 $('btnSync').addEventListener('click',()=>sync(true));
 $('btnPaste').addEventListener('click',()=>{if(aplica(paraProd(linhas($('paste').value)),'colados'))$('paste').value=''});
 $('btnModelo').addEventListener('click',async()=>{
-  const m='Marca\tCategoria\tModelo\tDescrição\tEmbalagem\tCusto\tFrete\tRevenda\tIntermediário\tFinal\nHydra\tArgamassa AC-III\tPadrão\t\t20 kg\t19,59\t0\t\t\t';
+  const m='ID\tMarcas\tCategoria\tCor\tModelo\tEmbalagem\tObs\tCusto\tFrete\tEstoque\nMP001\tHidra\tArgamassa ACIII\tCinza\tInterno\t20kg\t\t20,19\t1,69\t10';
   toast(await copiar(m)?'Modelo copiado. Cole na célula A1':'Não foi possível copiar');
 });
 
