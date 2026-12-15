@@ -18,11 +18,16 @@
 :root{color-scheme:dark;--bg:#0b1433;--card:#121d45;--card2:#18265a;--line:#26357a;--ink:#eef1ff;--mute:#9aa6d6;--blue:#3b4fd8;--teal:#4fc1c6;--yel:#f7e463;--red:#e8452c;--ok:#4fc1c6}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
-html,body{height:100%}
+html{height:100%}body{min-height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Red Hat Text",-apple-system,system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3{font-family:"Red Hat Display",-apple-system,system-ui,sans-serif;margin:0;line-height:1.1}
 header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(env(safe-area-inset-top,0px) + 12px) 16px 10px;display:flex;align-items:flex-end;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line)}
 header h1{font-size:28px;font-weight:800}
+.hdr-r{display:flex;align-items:center;gap:10px}
+#btnAtual{width:42px;height:42px;min-height:42px;padding:0;border-radius:50%;background:var(--card);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;flex:none}
+#btnAtual svg{width:20px;height:20px;stroke:var(--teal);fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+#btnAtual.gira svg{animation:gira .9s linear infinite}
+@keyframes gira{to{transform:rotate(360deg)}}
 header small{display:block;color:var(--mute);font-size:13px;margin-top:2px}
 .sync{font-size:13px;color:var(--mute);text-align:right}
 .sync b{color:var(--teal);font-weight:700}
@@ -124,7 +129,7 @@ nav button.on{color:var(--teal)}
 <body>
 <header>
   <div><h1 id="ttl">Orçamento</h1><small>Material Pro · compra e venda</small></div>
-  <div class="sync" id="syncinfo"></div>
+  <div class="hdr-r"><div class="sync" id="syncinfo"></div><button id="btnAtual" aria-label="Atualizar app e planilha"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></div>
 </header>
 
 <main>
@@ -318,7 +323,7 @@ const TIT={orc:'Orçamento',prod:'Produtos',plan:'Planilha',cfg:'Ajustes'};
 function ir(s){
   document.querySelectorAll('section').forEach(x=>x.classList.toggle('on',x.id==='s-'+s));
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.s===s));
-  $('ttl').textContent=TIT[s];window.scrollTo(0,0);
+  $('ttl').textContent=TIT[s];window.scrollTo(0,0);try{sessionStorage.setItem(K+'aba',s)}catch(e){}
   if(s==='orc')chipsOrc();if(s==='prod')listaProd();if(s==='cfg'){formCfg();listaHist()}if(s==='plan')$('url').value=meta.url||'';
 }
 document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>ir(b.dataset.s)));
@@ -355,6 +360,7 @@ $('q').addEventListener('input',listaRes);
 $('res').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;sel=byK(b.dataset.k);listaAberta=false;$('res').innerHTML='';$('q').value='';desenhaSel()});
 chipsOrc();
 function desenhaSel(){
+  try{sessionStorage.setItem(K+'sel',sel?JSON.stringify([chave(sel),selT]):'')}catch(e){}
   const el=$('pick');if(!sel){el.innerHTML='';return}
   const p=sel,d=diasDe(p.at);
   const tabs=TAB.map(([t,n,c])=>{const v=preco(p,t);return '<button class="tab4'+(t===selT?' on':'')+(v<minimo(p)?' bad':'')+'" data-t="'+t+'" aria-label="'+n+'"><span>'+c+'</span><b class="money">'+R(v)+'</b></button>'}).join('');
@@ -381,7 +387,7 @@ function desenhaSel(){
 }
 
 /* ───────── carrinho ───────── */
-function salvaCart(){put('cart',cart);put('cli',$('cli').value)}
+function salvaCart(){put('cart',cart);put('cli',$('cli').value);put('orcx',{kmOn:$('kmOn').checked,km:$('km').value,kmv:$('kmv').value,desc:$('desc').value,descMode:$('descMode').value})}
 function calc(){
   let bruto=0,custo=0,luc=0,maxDx=100;const linhas=[];
   cart.forEach(c=>{const p=byK(c.k);if(!p)return;const u=preco(p,c.t),s=u*c.qty;
@@ -430,7 +436,7 @@ $('cart').addEventListener('change',e=>{const x=e.target,c=cart[+x.dataset.i];if
   if(x.dataset.a==='q')c.qty=Math.max(1,parseInt(x.value)||1);
   if(x.dataset.a==='t'){const p=byK(c.k);if(p&&preco(p,x.value)<minimo(p)){toast('Essa tabela fica abaixo do mínimo');x.value=c.t;return}c.t=x.value}
   salvaCart();desenhaCart()});
-['km','kmv','desc','descMode','kmOn'].forEach(id=>$(id).addEventListener('input',()=>{$('kmBox').hidden=!$('kmOn').checked;if($('kmOn').checked&&!$('kmv').value)$('kmv').value=cfg.km;desenhaCart()}));
+['km','kmv','desc','descMode','kmOn'].forEach(id=>$(id).addEventListener('input',()=>{salvaCart();$('kmBox').hidden=!$('kmOn').checked;if($('kmOn').checked&&!$('kmv').value)$('kmv').value=cfg.km;desenhaCart()}));
 $('cli').addEventListener('input',salvaCart);
 
 function texto(){
@@ -606,7 +612,8 @@ function aplica(novos,origem){
   if(!novos.length){$('syncMsg').textContent='Nenhum produto válido. Confira os títulos (Marca ou Marcas, Custo).';toast('Nenhum produto encontrado');return false}
   prods=novos;meta.sync=Date.now();meta.n=novos.length;put('prods',prods);put('meta',meta);
   $('syncMsg').textContent=novos.length+' produtos carregados '+origem+' às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+'.';
-  infoSync();desenhaCart();toast(novos.length+' produtos atualizados');return true;
+  infoSync();desenhaCart();if(sel){sel=byK(chave(sel))||null;desenhaSel()}listaRes();if($('s-prod').classList.contains('on'))listaProd();
+  toast(novos.length+' produtos atualizados');return true;
 }
 function urlsCsv(u){
   u=u.trim();const out=[];
@@ -675,9 +682,40 @@ $('btnRes').addEventListener('click',()=>{const t=$('bak');
 /* ───────── início ───────── */
 $('btnLigar').onclick=()=>{ir('plan');setTimeout(()=>$('url').focus(),100)};
 $('cli').value=get('cli','');
+{const x=get('orcx',null);if(x){$('kmOn').checked=!!x.kmOn;$('km').value=x.km||'';$('kmv').value=x.kmv||'';$('desc').value=x.desc||0;$('descMode').value=x.descMode||'pct';$('kmBox').hidden=!x.kmOn}}
 infoSync();desenhaCart();
+try{const a=sessionStorage.getItem(K+'aba');if(a&&a!=='orc'&&TIT[a])ir(a);
+  const sv=JSON.parse(sessionStorage.getItem(K+'sel')||'null');if(sv){sel=byK(sv[0])||null;selT=sv[1]||'fin';desenhaSel()}}catch(e){}
 if(meta.url&&diasDe(meta.sync)!==0)sync(false); // atualiza sozinho uma vez por dia ao abrir
-if('serviceWorker' in navigator&&location.protocol==='https:'&&window.self===window.top)navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+/* ───────── atualização do app ───────── */
+const APPVER='2026.12.15-1'; // mude a cada publicação
+let swReg=null;
+if('serviceWorker' in navigator&&location.protocol==='https:'&&window.self===window.top)navigator.serviceWorker.register('sw.js').then(r=>swReg=r).catch(()=>{});
+async function temVersaoNova(){
+  try{const r=await fetch('index.html?v='+Date.now(),{cache:'no-store'});if(!r.ok)return false;
+    const m=(await r.text()).match(/const APPVER='([^']+)'/);return !!(m&&m[1]!==APPVER)}catch(e){return false}
+}
+function recarrega(){
+  try{const t=+sessionStorage.getItem(K+'rec')||0;if(Date.now()-t<60000)return false;sessionStorage.setItem(K+'rec',Date.now())}catch(e){}
+  salvaCart();if(swReg)swReg.update().catch(()=>{});setTimeout(()=>location.reload(),300);return true;
+}
+$('btnAtual').addEventListener('click',async()=>{
+  const b=$('btnAtual');if(b.classList.contains('gira'))return;b.classList.add('gira');
+  try{
+    if(await temVersaoNova()){try{sessionStorage.removeItem(K+'rec')}catch(e){}toast('Nova versão do app. Atualizando…');recarrega();return}
+    if(meta.url)await sync(true);else toast('App atualizado. Ligue a planilha na aba Planilha.');
+  }finally{setTimeout(()=>b.classList.remove('gira'),300)}
+});
+let ultChk=0;
+async function aoVoltar(){
+  if(document.visibilityState!=='visible'||Date.now()-ultChk<20000)return;ultChk=Date.now();
+  if(await temVersaoNova()&&recarrega())return;
+  if(meta.url&&Date.now()-(meta.sync||0)>5*60000)sync(false);   // planilha: busca de novo se passou 5 min
+}
+document.addEventListener('visibilitychange',aoVoltar);
+window.addEventListener('pageshow',e=>{if(e.persisted)aoVoltar()});
+setTimeout(async()=>{ultChk=Date.now();if(await temVersaoNova())recarrega()},1500);
 }
 </script>
 </body>
