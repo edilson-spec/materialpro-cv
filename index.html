@@ -192,7 +192,7 @@ nav button.on{color:var(--teal)}
     <h3>Como montar a planilha</h3>
     <p class="mute" style="margin-top:0">Primeira linha com estes títulos (a ordem não importa). Com a coluna ID, cada produto mantém a margem própria mesmo se o nome mudar. Compartilhe como "Qualquer pessoa com o link: leitor".</p>
     <div class="mute"><b style="color:var(--ink)">Obrigatórias:</b> Marca (ou Marcas) · Custo<br>
-    <b style="color:var(--ink)">Opcionais:</b> ID · Categoria · Cor · Modelo · Embalagem · Obs · Frete · Estoque · Revenda · Intermediário · Final</div>
+    <b style="color:var(--ink)">Opcionais:</b> ID · Categoria · Cor · Modelo · Embalagem · Obs · Frete · Estoque · Lucro extra (R$) · Revenda · Intermediário · Final</div>
     <p class="mute">Custo e Frete formam o preço de compra. Se preencher Revenda, Intermediário ou Final, esse valor de venda vale no lugar do cálculo pelo markup.</p>
     <button class="ghost" id="btnModelo">Copiar modelo da planilha</button>
   </div>
@@ -298,10 +298,11 @@ const nome=p=>[p.marca,p.cat,p.modelo&&p.modelo!=='Padrão'?p.modelo:'',p.cor&&!
 const compra=p=>(+p.custo||0)+(+p.frete||0);
 const own=(p,t)=>{const o=(mgProd[chave(p)]||{})[t];return typeof o==='number'?{mk:o}:(o||{})};
 const mkDe=(p)=>{const m=Object.assign({},cfg.mk);TAB.forEach(([t])=>{const o=own(p,t);if(o.mk!=null)m[t]=o.mk});return m};
-const vendaDe=(c,mk)=>{const b=c*(1+(+mk||0)/100);return up(cfg.impSoma?b/(1-Math.min(cfg.imp,90)/100):b)};
-const mkDaVenda=(c,v)=>c>0?((cfg.impSoma?v*(1-cfg.imp/100):v)/c-1)*100:0;
+const vendaDe=(c,mk,ex)=>{const b=c*(1+(+mk||0)/100)+(+ex||0);return up(cfg.impSoma?b/(1-Math.min(cfg.imp,90)/100):b)};
+const mkDaVenda=(c,v,ex)=>c>0?(((cfg.impSoma?v*(1-cfg.imp/100):v)-(+ex||0))/c-1)*100:0;
+const exTxt=p=>p.ex?(p.ex>0?'+':'−')+R(Math.abs(p.ex))+' de lucro':'';
 const imposto=pv=>Math.round(pv*cfg.imp)/100;
-const preco=(p,t)=>{const fx=+p[t];if(fx>0)return fx;const o=own(p,t);if(o.rs>0)return o.rs;return vendaDe(compra(p),mkDe(p)[t])};
+const preco=(p,t)=>{const fx=+p[t];if(fx>0)return fx;const o=own(p,t);if(o.rs>0)return o.rs;return vendaDe(compra(p),mkDe(p)[t],p.ex)};
 const minimo=p=>up(compra(p)/(1-Math.min(cfg.imp,90)/100));       // cobre compra + imposto
 const lucro=(p,pv)=>pv-compra(p)-pv*cfg.imp/100;
 const diasDe=ts=>ts?Math.floor((Date.now()-ts)/864e5):null;
@@ -363,7 +364,7 @@ function desenhaSel(){
   else if(l/compra(p)<0.03)al='<div class="alert warn">Margem apertada: lucro de '+R(l)+' por unidade.</div>';
   else al='<div class="alert ok">Lucro após imposto: <b>'+R(l)+'</b> por unidade ('+(l/compra(p)*100).toFixed(1)+'% sobre a compra)</div>';
   al='<div class="brk"><div><span>Compra</span><b class="money">'+R(compra(p))+'</b></div><div><span>Lucro</span><b class="money">'+R(l)+'</b></div><div><span>Imposto '+cfg.imp+'%</span><b class="money">'+R(imposto(pv))+'</b></div><div><span>Venda</span><b class="money">'+R(pv)+'</b></div></div>'+al;
-  el.innerHTML='<div class="sel"><span class="mk">'+esc(p.marca||'Sem marca')+'</span><b>'+esc(nome(p))+'</b><span class="mute">Compra '+R(compra(p))+(p.frete?' (custo '+R(p.custo)+' + frete '+R(p.frete)+')':'')+(d!==null&&d>cfg.dias?' · <span style="color:var(--yel)">custo de '+d+' dias atrás</span>':'')+(temEst(p)?' · <b style="color:'+(p.est>0?'var(--teal)':'var(--red)')+'">estoque '+p.est+'</b>':'')+'</span></div>'+
+  el.innerHTML='<div class="sel"><span class="mk">'+esc(p.marca||'Sem marca')+'</span><b>'+esc(nome(p))+'</b><span class="mute">Compra '+R(compra(p))+(p.frete?' (custo '+R(p.custo)+' + frete '+R(p.frete)+')':'')+(d!==null&&d>cfg.dias?' · <span style="color:var(--yel)">custo de '+d+' dias atrás</span>':'')+(p.ex?' · <b style="color:var(--teal)">'+exTxt(p)+'</b>':'')+(temEst(p)?' · <b style="color:'+(p.est>0?'var(--teal)':'var(--red)')+'">estoque '+p.est+'</b>':'')+'</span></div>'+
     '<div class="tabs4 mt" id="tabsSel">'+tabs+'</div>'+al+
     '<div class="row mt"><div style="flex:0 0 110px"><label for="qty">Quantidade</label><input id="qty" type="number" inputmode="numeric" min="1" value="1"></div><button class="pri" id="btnAdd"'+(pv<min?' disabled':'')+'>Adicionar</button></div><div id="estMsg"></div>';
   $('tabsSel').onclick=e=>{const b=e.target.closest('button');if(b){selT=b.dataset.t;desenhaSel()}};
@@ -475,7 +476,7 @@ function listaProd(){chipsOrc();
     const d=diasDe(p.at),own=mgProd[chave(p)],bad=TAB.some(([t])=>preco(p,t)<minimo(p));
     h+='<button class="prod" data-k="'+esc(chave(p))+'"><div class="top"><span class="nm">'+esc(nome(p))+'</span><b class="money">'+R(preco(p,'fin'))+'</b></div>'+
       '<div class="pr"><span>Compra <b>'+R(compra(p))+'</b></span><span>Rev <b>'+R(preco(p,'rev'))+'</b></span><span>Int <b>'+R(preco(p,'int'))+'</b></span></div>'+
-      (temEst(p)?'<span class="tag'+(p.est>0?'':' y')+'">estoque '+p.est+'</span> ':'')+(p.local?'<span class="tag">cadastrado no app</span> ':'')+(own?'<span class="tag">margem própria</span> ':'')+(bad?'<span class="tag y">tabela abaixo do mínimo</span> ':'')+(d!==null&&d>cfg.dias?'<span class="tag y">custo de '+d+' dias</span>':'')+'</button>';
+      (temEst(p)?'<span class="tag'+(p.est>0?'':' y')+'">estoque '+p.est+'</span> ':'')+(p.local?'<span class="tag">cadastrado no app</span> ':'')+(p.ex?'<span class="tag">'+exTxt(p)+'</span> ':'')+(own?'<span class="tag">margem própria</span> ':'')+(bad?'<span class="tag y">tabela abaixo do mínimo</span> ':'')+(d!==null&&d>cfg.dias?'<span class="tag y">custo de '+d+' dias</span>':'')+'</button>';
   });
   if(fMarca&&!it.length)h+='<div class="grp">'+esc(fMarca)+'</div><div class="empty">Nenhum produto desta marca ainda.<br><button class="pri mt" id="btnAddNaMarca">+ Cadastrar produto '+esc(fMarca)+'</button></div>';
   $('plist').innerHTML=h||'<div class="empty">Nenhum produto.</div>';
@@ -486,10 +487,10 @@ $('marcas').addEventListener('click',e=>{const b=e.target.closest('button');if(!
 $('plist').addEventListener('click',e=>{const b=e.target.closest('.prod');if(b)abreProd(byK(b.dataset.k))});
 function abreProd(p){
   if(!p)return;const k=chave(p),mk=mkDe(p),c=compra(p);
-  $('sheet').innerHTML='<h2>'+esc(nome(p))+'</h2><p class="mute" style="margin-top:0">Compra '+R(compra(p))+(p.frete?' (custo '+R(p.custo)+' + frete '+R(p.frete)+')':'')+' · mínimo '+R(minimo(p))+'</p>'+
+  $('sheet').innerHTML='<h2>'+esc(nome(p))+'</h2><p class="mute" style="margin-top:0">Compra '+R(compra(p))+(p.frete?' (custo '+R(p.custo)+' + frete '+R(p.frete)+')':'')+' · mínimo '+R(minimo(p))+'</p>'+(p.ex?'<div class="alert ok" style="margin:0 0 8px"><b>'+exTxt(p)+'</b> por unidade nas 3 tabelas (Lucro extra).</div>':'')+
     TAB.map(([t,n])=>{const fx=+p[t]>0,v=preco(p,t),o=own(p,t);
       return '<div class="card" style="background:var(--bg);margin-bottom:8px"><b>'+n+'</b>'+(fx?' <span class="mute">· preço fixo da planilha</span>':'')+
-      (fx?'':'<div class="pair"><div><label for="om-'+t+'">Markup %</label><input type="number" inputmode="decimal" step="0.1" id="om-'+t+'" data-t="'+t+'" value="'+(o.mk!=null?o.mk:o.rs>0?mkDaVenda(c,o.rs).toFixed(2):'')+'" placeholder="'+cfg.mk[t]+'"></div>'+
+      (fx?'':'<div class="pair"><div><label for="om-'+t+'">Markup %</label><input type="number" inputmode="decimal" step="0.1" id="om-'+t+'" data-t="'+t+'" value="'+(o.mk!=null?o.mk:o.rs>0?mkDaVenda(c,o.rs,p.ex).toFixed(2):'')+'" placeholder="'+cfg.mk[t]+'"></div>'+
         '<div><label for="or-'+t+'">Venda R$</label><input type="number" inputmode="decimal" step="0.01" id="or-'+t+'" data-t="'+t+'" value="'+(o.rs>0?o.rs.toFixed(2):'')+'" placeholder="'+v.toFixed(2)+'"></div></div>')+
       '<div class="mute mt" id="ol-'+t+'"></div></div>'}).join('')+
     '<p class="mute">Preencha o markup ou o valor de venda: um calcula o outro. Deixe os dois em branco para usar o markup geral dos Ajustes.</p><div class="row"><button class="pri" id="omSave">Salvar margem</button><button class="ghost" id="omClose">Fechar</button></div>'+
@@ -501,12 +502,12 @@ function abreProd(p){
       cart=cart.filter(x=>x.k!==k);salvaCart();desenhaCart();fecha();listaProd();infoSync();toast('Produto excluído')}}
   const last={};
   const linha=t=>{const fx=+p[t]>0,mi=$('om-'+t),ri=$('or-'+t);let v;
-    if(fx)v=+p[t];else if(last[t]==='rs'&&num(ri.value)>0)v=num(ri.value);else v=vendaDe(c,mi.value!==''?num(mi.value):cfg.mk[t]);
+    if(fx)v=+p[t];else if(last[t]==='rs'&&num(ri.value)>0)v=num(ri.value);else v=vendaDe(c,mi.value!==''?num(mi.value):cfg.mk[t],p.ex);
     const l=lucro(p,v);
     $('ol-'+t).innerHTML='Venda <b style="color:'+(v<minimo(p)?'var(--red)':'var(--ink)')+'">'+R(v)+'</b> · lucro '+R(l)+' · imposto '+R(imposto(v))+(v<minimo(p)?' · <span style="color:var(--red)">abaixo do mínimo</span>':'')};
   TAB.forEach(([t])=>{const mi=$('om-'+t),ri=$('or-'+t);if(own(p,t).rs>0)last[t]='rs';linha(t);if(!mi)return;
-    mi.oninput=()=>{last[t]='mk';ri.value=mi.value!==''?vendaDe(c,num(mi.value)).toFixed(2):'';linha(t)};
-    ri.oninput=()=>{last[t]='rs';mi.value=ri.value!==''?mkDaVenda(c,num(ri.value)).toFixed(2):'';linha(t)}});
+    mi.oninput=()=>{last[t]='mk';ri.value=mi.value!==''?vendaDe(c,num(mi.value),p.ex).toFixed(2):'';linha(t)};
+    ri.oninput=()=>{last[t]='rs';mi.value=ri.value!==''?mkDaVenda(c,num(ri.value),p.ex).toFixed(2):'';linha(t)}});
   $('omClose').onclick=fecha;
   $('omSave').onclick=()=>{const o={};TAB.forEach(([t])=>{const mi=$('om-'+t),ri=$('or-'+t);if(!mi)return;
       if(last[t]==='rs'&&num(ri.value)>0)o[t]={rs:Math.round(num(ri.value)*100)/100};else if(mi.value!=='')o[t]={mk:num(mi.value)}});
@@ -543,21 +544,22 @@ function formProd(p,marca){
     '<div class="grid2 mt">'+campo('fpCor','Cor',p.cor||'')+campo('fpEmb','Embalagem',p.emb,'placeholder="20 kg"')+'</div>'+
     '<div class="grid2 mt">'+campo('fpDesc','Obs',p.desc)+campo('fpEst','Estoque',temEst(p)?p.est:'','type="number" inputmode="numeric"')+'</div>'+
     '<div class="grid2 mt">'+campo('fpCusto','Custo de compra R$',p.custo,'type="number" inputmode="decimal" step="0.01"')+campo('fpFrete','Frete R$',p.frete||'','type="number" inputmode="decimal" step="0.01"')+'</div>'+
+    '<div class="grid2 mt">'+campo('fpEx','Lucro extra R$',p.ex||'','type="number" inputmode="decimal" step="0.01" placeholder="0,00"')+'<div></div></div>'+
     '<div class="mute mt" id="fpPrev"></div>'+
     '<div class="row mt"><button class="pri" id="fpSave">'+(ed?'Salvar alterações':'Cadastrar produto')+'</button><button class="ghost" id="fpClose">Cancelar</button></div>';
   $('ov').classList.add('on');
   if(!ms.length){$('fpMarca').value='__nova';$('fpMarcaNova').hidden=false}
   $('fpMarca').onchange=()=>{const n=$('fpMarca').value==='__nova';$('fpMarcaNova').hidden=!n;if(n)$('fpMarcaNova').focus()};
   const prev=()=>{const c=num($('fpCusto').value)+num($('fpFrete').value);
-    $('fpPrev').textContent=c>0?'Venda: '+TAB.map(([t,n])=>n+' '+R(vendaDe(c,cfg.mk[t]))).join(' · '):''};
-  $('fpCusto').oninput=prev;$('fpFrete').oninput=prev;prev();
+    $('fpPrev').textContent=c>0?'Venda: '+TAB.map(([t,n])=>n+' '+R(vendaDe(c,cfg.mk[t],num($('fpEx').value)))).join(' · '):''};
+  $('fpCusto').oninput=prev;$('fpFrete').oninput=prev;$('fpEx').oninput=prev;prev();
   $('fpClose').onclick=fecha;
   $('fpSave').onclick=()=>{
     let m=$('fpMarca').value;
     if(m==='__nova'){m=$('fpMarcaNova').value.trim().replace(/\s+/g,' ');if(!m){toast('Digite o nome da nova marca');return}
       const ja=listaMarcas().find(x=>x.toLowerCase()===m.toLowerCase());if(ja)m=ja;else{marcasNovas.push(m);put('marcas',marcasNovas)}}
     const n={marca:m,cat:$('fpCat').value.trim(),modelo:$('fpModelo').value.trim()||'Padrão',cor:$('fpCor').value.trim(),desc:$('fpDesc').value.trim(),est:$('fpEst').value===''?null:num($('fpEst').value),emb:$('fpEmb').value.trim(),
-      custo:Math.round(num($('fpCusto').value)*100)/100,frete:Math.round(num($('fpFrete').value)*100)/100,local:true};
+      custo:Math.round(num($('fpCusto').value)*100)/100,frete:Math.round(num($('fpFrete').value)*100)/100,ex:Math.round(num($('fpEx').value)*100)/100,local:true};
     if(!(n.custo>0)){toast('Informe o custo de compra');return}
     const kOld=ed?chave(p):null,kNew=chave(n);
     if(todos().some(x=>chave(x)===kNew&&x!==p)){toast('Já existe um produto igual');return}
@@ -589,7 +591,7 @@ function paraProd(rows){
   rows.forEach(o=>{
     const eRaw=g(o,'estoque','qtd','quantidade','saldo');
     const p={id:g(o,'id','codigo','cod'),marca:g(o,'marca','marcas','fabricante'),cat:g(o,'categoria','cat'),modelo:g(o,'modelo')||'Padrão',cor:g(o,'cor'),desc:g(o,'descricao','obs','observacao'),emb:g(o,'embalagem','emb','peso'),
-      est:eRaw===''?null:num(eRaw),
+      est:eRaw===''?null:num(eRaw),ex:Math.round(num(g(o,'lucroextra','valorextra','extra','acrescimo','adicional','markupextra'))*100)/100,
       custo:num(g(o,'custo','compra','precodecompra','custocompra')),frete:num(g(o,'frete')),
       rev:num(g(o,'revenda')),int:num(g(o,'intermediario')),fin:num(g(o,'final','venda','precodevenda'))};
     if(!p.marca&&!p.cat)return;if(!(p.custo>0))return;
@@ -635,7 +637,7 @@ async function sync(manual){
 $('btnSync').addEventListener('click',()=>sync(true));
 $('btnPaste').addEventListener('click',()=>{if(aplica(paraProd(linhas($('paste').value)),'colados'))$('paste').value=''});
 $('btnModelo').addEventListener('click',async()=>{
-  const m='ID\tMarcas\tCategoria\tCor\tModelo\tEmbalagem\tObs\tCusto\tFrete\tEstoque\nMP001\tHidra\tArgamassa ACIII\tCinza\tInterno\t20kg\t\t20,19\t1,69\t10';
+  const m='ID\tMarcas\tCategoria\tCor\tModelo\tEmbalagem\tObs\tCusto\tFrete\tEstoque\tLucro extra\nMP001\tHidra\tArgamassa ACIII\tCinza\tInterno\t20kg\t\t20,19\t1,69\t10\t1,50';
   toast(await copiar(m)?'Modelo copiado. Cole na célula A1':'Não foi possível copiar');
 });
 
